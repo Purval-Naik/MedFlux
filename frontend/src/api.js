@@ -1,7 +1,7 @@
 // After you create your API Gateway (see the setup steps), paste its
 // "Invoke URL" here. It looks like:
 // https://abc123xyz.execute-api.ap-south-1.amazonaws.com
-const API_BASE = "https://rtba1e5nhe.execute-api.eu-north-1.amazonaws.com/";
+const API_BASE = "https://rtba1e5nhe.execute-api.eu-north-1.amazonaws.com";
 
 export async function submitPatient({ name, age, symptoms }) {
   const res = await fetch(`${API_BASE}/patients`, {
