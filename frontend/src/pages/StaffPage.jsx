@@ -108,7 +108,7 @@ function StaffPage() {
                   <div>
                     <p className="font-semibold text-slate-800 dark:text-slate-100">{p.name} ({p.age})</p>
                     <p className="text-sm text-slate-500 dark:text-slate-400">
-                      {p.id} · {p.status === 'approved' ? `Assigned to ${p.assignedDoctor}` : 'Awaiting approval'}
+                      {p.id} · {p.status === 'completed' ? `Completed by ${p.assignedDoctor}` : p.status === 'approved' ? `Assigned to ${p.assignedDoctor}` : 'Awaiting approval'}
                     </p>
                   </div>
                   <span className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">{p.label}</span>

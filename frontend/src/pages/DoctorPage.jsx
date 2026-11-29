@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { fetchPatients, fetchDoctors, updateDoctorStatus } from '../api'
+import { fetchPatients, fetchDoctors, updateDoctorStatus, completePatient } from '../api'
 
 // This demo has a single logged-in doctor. A real build would get this
 // from a login/session; for the hackathon prototype it's fixed so the
@@ -14,7 +14,7 @@ function DoctorPage() {
   async function loadData() {
     try {
       const [patients, doctors] = await Promise.all([fetchPatients(), fetchDoctors()])
-      setMyPatients(patients.filter((p) => p.assignedDoctor === MY_NAME))
+      setMyPatients(patients.filter((p) => p.assignedDoctor === MY_NAME && p.status !== 'completed'))
       const me = doctors.find((d) => d.name === MY_NAME)
       if (me) setStatus(me.status)
     } catch (err) {
@@ -30,12 +30,22 @@ function DoctorPage() {
 
   async function toggleStatus() {
     const next = status === 'free' ? 'busy' : 'free'
-    setStatus(next) // update immediately so the toggle feels responsive
+    setStatus(next)
     try {
       await updateDoctorStatus(MY_NAME, next)
     } catch (err) {
       console.error(err)
-      setStatus(status) // revert on failure
+      setStatus(status)
+    }
+  }
+
+  async function handleComplete(patient) {
+    try {
+      await completePatient(patient.id)
+      await loadData()
+      setSelectedPatient(null)
+    } catch (err) {
+      console.error(err)
     }
   }
 
@@ -47,7 +57,6 @@ function DoctorPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6 relative overflow-hidden">
-      {/* Animated EKG background */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.07] dark:opacity-[0.12]">
         <svg
           className="absolute top-1/3 left-0 w-[200%] h-32 animate-ekg-scroll"
@@ -118,6 +127,13 @@ function DoctorPage() {
               <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Patient Report</p>
               <p className="text-slate-700 dark:text-slate-200">{selectedPatient.symptoms}</p>
             </div>
+
+            <button
+              onClick={() => handleComplete(selectedPatient)}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg mb-2"
+            >
+              Mark Treatment Complete
+            </button>
 
             <button
               onClick={() => setSelectedPatient(null)}
