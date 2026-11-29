@@ -1,21 +1,19 @@
 import { useState, useEffect } from 'react'
 import { fetchPatients, fetchDoctors, updateDoctorStatus, completePatient } from '../api'
 
-// This demo has a single logged-in doctor. A real build would get this
-// from a login/session; for the hackathon prototype it's fixed so the
-// Doctor page always shows "your" assigned patients.
-const MY_NAME = 'Dr. Mehta'
-
 function DoctorPage() {
+  const [doctors, setDoctors] = useState([])
+  const [selectedDoctorName, setSelectedDoctorName] = useState('Dr. Mehta')
   const [status, setStatus] = useState('free')
   const [myPatients, setMyPatients] = useState([])
   const [selectedPatient, setSelectedPatient] = useState(null)
 
   async function loadData() {
     try {
-      const [patients, doctors] = await Promise.all([fetchPatients(), fetchDoctors()])
-      setMyPatients(patients.filter((p) => p.assignedDoctor === MY_NAME && p.status !== 'completed'))
-      const me = doctors.find((d) => d.name === MY_NAME)
+      const [patients, fetchedDoctors] = await Promise.all([fetchPatients(), fetchDoctors()])
+      setDoctors(fetchedDoctors)
+      setMyPatients(patients.filter((p) => p.assignedDoctor === selectedDoctorName && p.status !== 'completed'))
+      const me = fetchedDoctors.find((d) => d.name === selectedDoctorName)
       if (me) setStatus(me.status)
     } catch (err) {
       console.error(err)
@@ -26,16 +24,16 @@ function DoctorPage() {
     loadData()
     const interval = setInterval(loadData, 4000)
     return () => clearInterval(interval)
-  }, [])
+  }, [selectedDoctorName])
 
   async function toggleStatus() {
     const next = status === 'free' ? 'busy' : 'free'
-    setStatus(next)
+    setStatus(next) // update immediately so the toggle feels responsive
     try {
-      await updateDoctorStatus(MY_NAME, next)
+      await updateDoctorStatus(selectedDoctorName, next)
     } catch (err) {
       console.error(err)
-      setStatus(status)
+      setStatus(status) // revert on failure
     }
   }
 
@@ -49,6 +47,9 @@ function DoctorPage() {
     }
   }
 
+  const currentDoctor = doctors.find((d) => d.name === selectedDoctorName)
+  const deptLabel = currentDoctor ? currentDoctor.dept : ''
+
   const colorClasses = {
     red: 'border-l-4 border-red-500 bg-red-50 dark:bg-red-950/40',
     yellow: 'border-l-4 border-yellow-500 bg-yellow-50 dark:bg-yellow-950/30',
@@ -57,6 +58,7 @@ function DoctorPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6 relative overflow-hidden">
+      {/* Animated EKG background */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.07] dark:opacity-[0.12]">
         <svg
           className="absolute top-1/3 left-0 w-[200%] h-32 animate-ekg-scroll"
@@ -74,9 +76,25 @@ function DoctorPage() {
       </div>
 
       <div className="relative z-10">
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">Dr. Mehta — Cardiology</h1>
+            <div className="flex items-center gap-3 mb-1">
+              <h1 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+                {selectedDoctorName}{deptLabel ? ` — ${deptLabel}` : ''}
+              </h1>
+              <select
+                value={selectedDoctorName}
+                onChange={(e) => {
+                  setSelectedPatient(null)
+                  setSelectedDoctorName(e.target.value)
+                }}
+                className="text-sm border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+              >
+                {doctors.map((d) => (
+                  <option key={d.name} value={d.name}>{d.name}</option>
+                ))}
+              </select>
+            </div>
             <p className="text-sm text-slate-500 dark:text-slate-400">Your assigned patients today</p>
           </div>
 
@@ -114,6 +132,9 @@ function DoctorPage() {
               <span className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">{p.label}</span>
             </button>
           ))}
+          {myPatients.length === 0 && (
+            <p className="text-sm text-slate-400 dark:text-slate-500 italic">No patients assigned right now.</p>
+          )}
         </div>
       </div>
 
