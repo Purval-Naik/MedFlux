@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react'
 import { fetchPatients, fetchDoctors, approvePatient } from '../api'
 
@@ -68,8 +67,10 @@ function StaffPage() {
     [...list].sort((a, b) => b.score - a.score)
 
   // Separate patients according to treatment status.
+  // NOTE: your backend uses "submitted" for new, unapproved patients
+  // (not "pending") -- these three lines must match that exactly.
   const pendingPatients = sortByPriority(
-    patients.filter((p) => p.status === 'pending')
+    patients.filter((p) => p.status === 'submitted')
   )
 
   const ongoingPatients = sortByPriority(
@@ -148,7 +149,7 @@ function StaffPage() {
 
                     <p className="text-sm text-slate-500 dark:text-slate-400">
                       {p.id}
-                      {p.status === 'pending' &&
+                      {p.status === 'submitted' &&
                         ' · Awaiting approval'}
 
                       {p.status === 'approved' &&
@@ -342,13 +343,13 @@ function StaffPage() {
             {/* PATIENT STATUS */}
             <div className="mb-4">
               <span className={`text-xs font-bold px-3 py-1 rounded-full ${
-                selectedPatient.status === 'pending'
+                selectedPatient.status === 'submitted'
                   ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
                   : selectedPatient.status === 'approved'
                   ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-950 dark:text-yellow-300'
                   : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
               }`}>
-                {selectedPatient.status === 'pending'
+                {selectedPatient.status === 'submitted'
                   ? 'PENDING APPROVAL'
                   : selectedPatient.status === 'approved'
                   ? 'ONGOING TREATMENT'
@@ -377,7 +378,7 @@ function StaffPage() {
             )}
 
             {/* DOCTOR ASSIGNMENT CHAIN */}
-            {selectedPatient.status === 'pending' && (
+            {selectedPatient.status === 'submitted' && (
               <>
                 <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-2">
                   Assignment Chain
