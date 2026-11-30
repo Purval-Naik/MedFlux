@@ -3,6 +3,7 @@
 // https://abc123xyz.execute-api.ap-south-1.amazonaws.com
 const API_BASE = "https://rtba1e5nhe.execute-api.eu-north-1.amazonaws.com";
 
+
 export async function submitPatient({ name, age, symptoms }) {
   const res = await fetch(`${API_BASE}/patients`, {
     method: "POST",
@@ -12,15 +13,6 @@ export async function submitPatient({ name, age, symptoms }) {
   if (!res.ok) throw new Error("Failed to submit patient");
   return res.json();
 }
-export async function completePatient(id) {
-  const res = await fetch(`${API_BASE}/patients/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status: "completed" }),
-  });
-  if (!res.ok) throw new Error("Failed to complete patient");
-  return res.json();
-}
 
 export async function fetchPatients() {
   const res = await fetch(`${API_BASE}/patients`);
@@ -28,11 +20,18 @@ export async function fetchPatients() {
   return res.json();
 }
 
-export async function approvePatient(id, assignedDoctor) {
+export async function approvePatient(id, assignedDoctor, priority) {
   const res = await fetch(`${API_BASE}/patients/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status: "approved", assignedDoctor }),
+    body: JSON.stringify({
+      status: "approved",
+      assignedDoctor,
+      label: priority.label,
+      color: priority.color,
+      score: priority.score,
+      estWait: priority.estWait,
+    }),
   });
   if (!res.ok) throw new Error("Failed to approve patient");
   return res.json();

@@ -7,6 +7,14 @@ const deptOrder = {
   green: ['ENT', 'General Medicine'],
 }
 
+// Staff picks one of these for each patient. This is a human decision —
+// the AI brief is informational only and never sets this automatically.
+const PRIORITY_LEVELS = {
+  Critical: { label: 'Critical', color: 'red', score: 9, estWait: '5-10 min' },
+  Serious: { label: 'Serious', color: 'yellow', score: 5, estWait: '20-35 min' },
+  Mild: { label: 'Mild', color: 'green', score: 2, estWait: '45-60 min' },
+}
+
 function findDoctorChain(patientColor, doctors) {
   const depts = deptOrder[patientColor] || []
   const chain = []
@@ -23,8 +31,19 @@ function StaffPage() {
   const [patients, setPatients] = useState([])
   const [doctors, setDoctors] = useState([])
   const [selectedPatient, setSelectedPatient] = useState(null)
+  const [chosenPriority, setChosenPriority] = useState(null)
   const [doctorSearch, setDoctorSearch] = useState('')
   const [loadError, setLoadError] = useState(false)
+
+  function openPatient(patient) {
+    setSelectedPatient(patient)
+    setChosenPriority(null) // always start fresh when opening a patient
+  }
+
+  function closeModal() {
+    setSelectedPatient(null)
+    setChosenPriority(null)
+  }
 
   async function loadData() {
     try {
@@ -51,25 +70,30 @@ function StaffPage() {
     return () => clearInterval(interval)
   }, [])
 
-  async function handleAssign(patient, doctor) {
+  async function handleAssign(patient, doctor, priority) {
     try {
-      await approvePatient(patient.id, doctor.name)
+      await approvePatient(patient.id, doctor.name, priority)
       await loadData()
-      setSelectedPatient(null)
+      closeModal()
     } catch (err) {
       console.error(err)
       alert('Unable to assign doctor. Please try again.')
     }
   }
 
-  // Sort patients according to priority score.
+  // Sort already-triaged patients by priority score (highest first).
   const sortByPriority = (list) =>
-    [...list].sort((a, b) => b.score - a.score)
+    [...list].sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+
+  // Pending patients have no score yet (staff hasn't triaged them), so
+  // sort by submission time instead -- oldest waiting patient first.
+  const sortByOldestFirst = (list) =>
+    [...list].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
 
   // Separate patients according to treatment status.
   // NOTE: your backend uses "submitted" for new, unapproved patients
   // (not "pending") -- these three lines must match that exactly.
-  const pendingPatients = sortByPriority(
+  const pendingPatients = sortByOldestFirst(
     patients.filter((p) => p.status === 'submitted')
   )
 
@@ -135,7 +159,7 @@ function StaffPage() {
             patients.map((p) => (
               <button
                 key={p.id}
-                onClick={() => setSelectedPatient(p)}
+                onClick={() => openPatient(p)}
                 className={`w-full text-left rounded-lg p-4 shadow-sm hover:shadow-md transition ${
                   colorClasses[p.color] ||
                   'border-l-4 border-slate-400 bg-white dark:bg-slate-800'
@@ -150,7 +174,7 @@ function StaffPage() {
                     <p className="text-sm text-slate-500 dark:text-slate-400">
                       {p.id}
                       {p.status === 'submitted' &&
-                        ' · Awaiting approval'}
+                        (p.aiBrief ? ' · AI brief ready — click to review' : ' · Awaiting approval')}
 
                       {p.status === 'approved' &&
                         ` · Assigned to ${p.assignedDoctor || 'Doctor'}`}
@@ -324,7 +348,7 @@ function StaffPage() {
       {selectedPatient && (
         <div
           className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
-          onClick={() => setSelectedPatient(null)}
+          onClick={closeModal}
         >
           <div
             className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto animate-scale-in"
@@ -357,10 +381,10 @@ function StaffPage() {
               </span>
             </div>
 
-            {/* PATIENT REPORT */}
+            {/* PATIENT'S OWN DESCRIPTION (unstructured input, in their own words) */}
             <div className="bg-slate-50 dark:bg-slate-900 rounded-lg p-4 mb-4 border border-slate-200 dark:border-slate-700">
               <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">
-                Patient Report
+                Patient's Own Description
               </p>
 
               <p className="text-slate-700 dark:text-slate-200">
@@ -368,34 +392,84 @@ function StaffPage() {
               </p>
             </div>
 
-            {/* ASSIGNED DOCTOR */}
-            {selectedPatient.assignedDoctor && (
-              <div className="bg-emerald-50 dark:bg-emerald-950/30 rounded-lg p-3 mb-4">
-                <p className="text-sm text-emerald-700 dark:text-emerald-300">
-                  Assigned Doctor: <strong>{selectedPatient.assignedDoctor}</strong>
+            {/* AI-GENERATED BRIEF -- informational only, not a diagnosis or priority */}
+            {selectedPatient.aiBrief && (
+              <div className="bg-cyan-50 dark:bg-cyan-950/30 rounded-lg p-4 mb-4 border border-cyan-200 dark:border-cyan-900">
+                <p className="text-sm font-semibold text-cyan-700 dark:text-cyan-300 mb-1">
+                  AI-Generated Clinical Brief <span className="font-normal">(not a diagnosis — for staff reference only)</span>
+                </p>
+                <p className="text-sm text-cyan-800 dark:text-cyan-200">
+                  {selectedPatient.aiBrief}
                 </p>
               </div>
             )}
 
-            {/* DOCTOR ASSIGNMENT CHAIN */}
-            {selectedPatient.status === 'submitted' && (
+            {/* ASSIGNED DOCTOR (once approved) */}
+            {selectedPatient.assignedDoctor && (
+              <div className="bg-emerald-50 dark:bg-emerald-950/30 rounded-lg p-3 mb-4">
+                <p className="text-sm text-emerald-700 dark:text-emerald-300">
+                  Assigned Doctor: <strong>{selectedPatient.assignedDoctor}</strong>
+                  {selectedPatient.label && <> · Priority: <strong>{selectedPatient.label}</strong></>}
+                </p>
+              </div>
+            )}
+
+            {/* STEP 1 FOR UNTRIAGED PATIENTS: staff picks the priority tag themselves */}
+            {selectedPatient.status === 'submitted' && !chosenPriority && (
               <>
                 <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-2">
-                  Assignment Chain
+                  Set Priority Tag
                 </p>
+                <p className="text-xs text-slate-400 dark:text-slate-500 mb-3">
+                  Based on the patient's description and the AI brief above, choose this patient's priority.
+                </p>
+                <div className="grid grid-cols-3 gap-2 mb-4">
+                  {Object.values(PRIORITY_LEVELS).map((p) => {
+                    const styles = {
+                      red: 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/40',
+                      yellow: 'border-yellow-300 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-950/30 text-yellow-700 dark:text-yellow-300 hover:bg-yellow-100 dark:hover:bg-yellow-900/40',
+                      green: 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40',
+                    }
+                    return (
+                      <button
+                        key={p.label}
+                        onClick={() => setChosenPriority(p)}
+                        className={`border rounded-lg py-3 text-sm font-bold transition ${styles[p.color]}`}
+                      >
+                        {p.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
+            {/* STEP 2 FOR UNTRIAGED PATIENTS: once a priority is picked, show the doctor chain for it */}
+            {selectedPatient.status === 'submitted' && chosenPriority && (
+              <>
+                <div className="flex justify-between items-center mb-2">
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                    Assignment Chain — Priority: {chosenPriority.label}
+                  </p>
+                  <button
+                    onClick={() => setChosenPriority(null)}
+                    className="text-xs text-slate-400 dark:text-slate-500 underline"
+                  >
+                    Change priority
+                  </button>
+                </div>
 
                 <div className="space-y-2 mb-4">
-
-                  {findDoctorChain(selectedPatient.color, doctors).length === 0 ? (
+                  {findDoctorChain(chosenPriority.color, doctors).length === 0 ? (
                     <p className="text-sm text-slate-500 dark:text-slate-400 p-3 bg-slate-50 dark:bg-slate-900 rounded-lg">
-                      No doctors found for this patient's recommended departments.
+                      No doctors found for this priority's recommended departments.
                     </p>
                   ) : (
-                    findDoctorChain(selectedPatient.color, doctors).map((doc, i) => (
+                    findDoctorChain(chosenPriority.color, doctors).map((doc, i) => (
                       <button
                         key={doc.name}
                         disabled={doc.status !== 'free'}
-                        onClick={() => handleAssign(selectedPatient, doc)}
+                        onClick={() => handleAssign(selectedPatient, doc, chosenPriority)}
                         className={`w-full flex justify-between items-center p-3 rounded-lg border text-left transition ${
                           doc.status === 'free'
                             ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 cursor-pointer'
@@ -418,14 +492,13 @@ function StaffPage() {
                       </button>
                     ))
                   )}
-
                 </div>
               </>
             )}
 
             {/* CLOSE MODAL */}
             <button
-              onClick={() => setSelectedPatient(null)}
+              onClick={closeModal}
               className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-semibold py-2 rounded-lg"
             >
               Close
