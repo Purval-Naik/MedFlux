@@ -37,6 +37,16 @@ export async function approvePatient(id, assignedDoctor, priority) {
   return res.json();
 }
 
+export async function completePatient(id) {
+  const res = await fetch(`${API_BASE}/patients/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "completed" }),
+  });
+  if (!res.ok) throw new Error("Failed to complete patient");
+  return res.json();
+}
+
 export async function fetchDoctors() {
   const res = await fetch(`${API_BASE}/doctors`);
   if (!res.ok) throw new Error("Failed to fetch doctors");
