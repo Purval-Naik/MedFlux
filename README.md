@@ -1,4 +1,4 @@
-# MedFlux
+# Res-Q-Flow
 
 **Reducing casualty ward registration time through AI-assisted triage and a shared digital workflow.**
 
